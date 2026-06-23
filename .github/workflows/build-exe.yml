@@ -22,8 +22,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyinstaller numpy scipy matplotlib
 
+      - name: Install UPX
+        run: choco install upx -y
+
       - name: Build EXE
-        run: pyinstaller --onefile --console --name SD_Lab4_program SD_Lab4_program.py
+        run: pyinstaller --onefile --console --name SD_Lab4_program --upx-dir "C:\ProgramData\chocolatey\lib\upx\tools" --exclude-module tkinter --exclude-module test SD_Lab4_program.py
 
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
