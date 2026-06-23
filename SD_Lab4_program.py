@@ -1,8 +1,26 @@
 import numpy as np
 import matplotlib
-matplotlib.use('Agg')  
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from scipy.signal import StateSpace, step, impulse
+
+
+def expm_custom(M, n_terms=40):
+    norm = np.linalg.norm(M, ord=np.inf)
+    s = 0
+    if norm > 0.5:
+        s = max(0, int(np.ceil(np.log2(norm))) + 1)
+    A_scaled = M / (2 ** s)
+
+    n = M.shape[0]
+    result = np.eye(n)
+    term = np.eye(n)
+    for k in range(1, n_terms):
+        term = term @ A_scaled / k
+        result = result + term
+
+    for _ in range(s):
+        result = result @ result
+    return result
 
 
 def ss_bez_zer(b0, a1, a0):
@@ -36,11 +54,37 @@ def hurwitz(a1, a0):
         return "uklad niestabilny"
 
 
+def odpowiedz_skokowa(A, B, C, D, t):
+    n = A.shape[0]
+    dt = t[1] - t[0]
+    Mext = np.zeros((n + 1, n + 1))
+    Mext[:n, :n] = A * dt
+    Mext[:n, n:] = B * dt
+    Med = expm_custom(Mext)
+    Ad = Med[:n, :n]
+    Bd = Med[:n, n:]
+
+    x = np.zeros((n, 1))
+    h = np.zeros(len(t))
+    h[0] = (C @ x + D).item()
+    for i in range(1, len(t)):
+        x = Ad @ x + Bd
+        h[i] = (C @ x + D).item()
+    return h
+
+
+def odpowiedz_impulsowa(A, B, C, D, t):
+    g = np.zeros(len(t))
+    for i, ti in enumerate(t):
+        eAt = expm_custom(A * ti)
+        g[i] = (C @ eAt @ B).item()
+    return g
+
+
 def rysuj(A, B, C, D, tytul, t_end=12, plik=None):
-    uklad = StateSpace(A, B, C, D)
     t = np.linspace(0, t_end, 1000)
-    _, h = step(uklad, T=t) # skokowa
-    _, g = impulse(uklad, T=t) # impulsowa
+    h = odpowiedz_skokowa(A, B, C, D, t)
+    g = odpowiedz_impulsowa(A, B, C, D, t)
     fig, ax = plt.subplots(1, 2, figsize=(10, 3.6))
     ax[0].plot(t, h)
     ax[0].set_title("Odpowiedz skokowa h(t)")
@@ -60,6 +104,33 @@ def rysuj(A, B, C, D, tytul, t_end=12, plik=None):
 if __name__ == "__main__":
     print("Wybierz wariant transmitancji:")
     print("  1 - bez zer:   G(s) = b0 / (s^2 + a1 s + a0)")
+    print("  2 - z zerami:  G(s) = (b2 s^2 + b1 s + b0) / (s^2 + a1 s + a0)")
+    wariant = input("Twoj wybor (1/2): ")
+
+    if wariant == "1":
+        b0 = float(input("b0 = "))
+        a1 = float(input("a1 = "))
+        a0 = float(input("a0 = "))
+        A, B, C, D = ss_bez_zer(b0, a1, a0)
+    else:
+        b2 = float(input("b2 = "))
+        b1 = float(input("b1 = "))
+        b0 = float(input("b0 = "))
+        a1 = float(input("a1 = "))
+        a0 = float(input("a0 = "))
+        A, B, C, D = ss_z_zerami(b2, b1, b0, a1, a0)
+
+    print("\nMacierze przestrzeni stanow:")
+    print("A =\n", A)
+    print("B =", B.ravel())
+    print("C =", C.ravel())
+    print("D =", D.ravel())
+    print("Bieguny ukladu:", np.linalg.eigvals(A))
+
+    print("\nBadanie stabilnosci (kryterium Hurwitza):")
+    print(hurwitz(a1, a0))
+
+    rysuj(A, B, C, D, "Odpowiedzi czasowe ukladu")
     print("  2 - z zerami:  G(s) = (b2 s^2 + b1 s + b0) / (s^2 + a1 s + a0)")
     wariant = input("Twoj wybor (1/2): ")
 
